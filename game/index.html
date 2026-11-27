@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SKYFORGE — Island Flight School</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 100%; height: 100%; overflow: hidden; background: #0a0f14; font-family: "Segoe UI", Arial, Helvetica, sans-serif; color: #e8f0f2; }
+  #game-canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+  .hud-panel {
+    background: rgba(8, 18, 28, 0.72);
+    border: 1px solid rgba(255,255,255,0.18);
+    border-radius: 10px;
+    backdrop-filter: blur(4px);
+    box-shadow: 0 4px 24px rgba(0,0,0,0.45);
+  }
+  #hud-readouts {
+    position: fixed; top: 14px; left: 14px; z-index: 10;
+    padding: 12px 16px; min-width: 250px;
+  }
+  #hud-readouts .row { display: flex; justify-content: space-between; align-items: baseline; gap: 18px; margin: 2px 0; }
+  #hud-readouts .label { font-size: 11px; letter-spacing: 2px; color: #8fb4c4; font-weight: 700; }
+  #hud-readouts .value { font-size: 30px; font-weight: 800; line-height: 1.05; color: #ffffff; text-shadow: 0 0 8px rgba(0,180,255,0.35); font-variant-numeric: tabular-nums; }
+  #hud-readouts .unit { font-size: 13px; color: #b9d6e2; font-weight: 600; margin-left: 4px; }
+  #hud-readouts .sub { font-size: 12px; color: #9fc3d3; margin-top: 2px; font-variant-numeric: tabular-nums; }
+  .bar-wrap { margin-top: 9px; }
+  .bar-label { display: flex; justify-content: space-between; font-size: 11px; letter-spacing: 1.6px; color: #8fb4c4; font-weight: 700; margin-bottom: 3px; }
+  .bar-track { height: 12px; background: rgba(255,255,255,0.14); border-radius: 6px; overflow: hidden; border: 1px solid rgba(255,255,255,0.12); }
+  .bar-fill { height: 100%; width: 0%; border-radius: 6px; transition: width 120ms linear; }
+  #throttle-fill { background: linear-gradient(90deg, #ffb020, #ff6a00); }
+  #fuel-fill { background: linear-gradient(90deg, #27d17c, #9be15d); }
+  #fuel-fill.low { background: linear-gradient(90deg, #ff3b30, #ff9500); }
+  #mission-banner {
+    position: fixed; top: 14px; left: 50%; transform: translateX(-50%); z-index: 10;
+    padding: 9px 20px; text-align: center; max-width: min(680px, 92vw);
+  }
+  #mission-title { font-size: 15px; font-weight: 800; letter-spacing: 1.5px; color: #ffd75e; }
+  #mission-status { font-size: 13px; color: #d6e8ef; margin-top: 2px; font-variant-numeric: tabular-nums; }
+  #hud-topright {
+    position: fixed; top: 14px; right: 14px; z-index: 10; padding: 10px 14px; text-align: right; min-width: 150px;
+  }
+  #hud-topright .label { font-size: 11px; letter-spacing: 2px; color: #8fb4c4; font-weight: 700; }
+  #hud-topright .value { font-size: 20px; font-weight: 800; color: #fff; font-variant-numeric: tabular-nums; }
+  #hud-topright .sub { font-size: 12px; color: #9fc3d3; font-variant-numeric: tabular-nums; }
+  #message-centre {
+    position: fixed; left: 50%; top: 24%; transform: translateX(-50%); z-index: 20;
+    font-size: 30px; font-weight: 900; letter-spacing: 1px; color: #fff; text-align: center;
+    text-shadow: 0 2px 14px rgba(0,0,0,0.85), 0 0 26px rgba(0,180,255,0.45);
+    opacity: 0; transition: opacity 180ms ease; pointer-events: none; max-width: 90vw;
+  }
+  #message-centre.show { opacity: 1; }
+  #stall-warning {
+    position: fixed; left: 50%; top: 17%; transform: translateX(-50%); z-index: 20;
+    font-size: 20px; font-weight: 900; letter-spacing: 3px; color: #ff3b30;
+    text-shadow: 0 0 16px rgba(255,59,48,0.7); display: none; pointer-events: none;
+  }
+  #help-bar {
+    position: fixed; left: 50%; bottom: 10px; transform: translateX(-50%); z-index: 10;
+    padding: 7px 16px; font-size: 12px; color: #b9d6e2; white-space: nowrap; max-width: 96vw; overflow: hidden; text-overflow: ellipsis;
+  }
+  .overlay {
+    position: fixed; inset: 0; z-index: 30; display: flex; align-items: center; justify-content: center;
+    background: radial-gradient(ellipse at center, rgba(6,14,22,0.55) 0%, rgba(4,8,13,0.88) 100%);
+  }
+  .overlay.hidden { display: none; }
+  .overlay-card {
+    width: min(620px, 92vw); padding: 30px 34px; text-align: center;
+    background: rgba(10, 22, 34, 0.92); border: 1px solid rgba(255,255,255,0.22); border-radius: 16px;
+    box-shadow: 0 18px 60px rgba(0,0,0,0.6);
+  }
+  .overlay-card h1 { font-size: 40px; letter-spacing: 6px; color: #fff; margin-bottom: 4px; }
+  .overlay-card h1 span { color: #ffd75e; }
+  .overlay-card h2 { font-size: 15px; letter-spacing: 3px; color: #8fb4c4; font-weight: 700; margin-bottom: 16px; }
+  .overlay-card p { font-size: 14px; line-height: 1.55; color: #cfe2ec; margin-bottom: 14px; }
+  .mission-buttons { display: flex; flex-direction: column; gap: 10px; margin: 16px 0 8px; }
+  .mission-btn {
+    padding: 13px 18px; font-size: 16px; font-weight: 800; letter-spacing: 0.6px; cursor: pointer;
+    color: #08131d; background: linear-gradient(180deg, #ffd75e, #ffb020); border: none; border-radius: 10px;
+    box-shadow: 0 4px 16px rgba(255,176,32,0.35);
+  }
+  .mission-btn:hover { filter: brightness(1.08); }
+  .mission-btn small { display: block; font-size: 12px; font-weight: 600; color: #4a3400; margin-top: 2px; }
+  .mission-btn.secondary { background: linear-gradient(180deg, #7fd8ff, #2f9fd8); color: #04222f; box-shadow: 0 4px 16px rgba(47,159,216,0.35); }
+  .mission-btn.secondary small { color: #0b3d52; }
+  .mission-btn.ghost { background: rgba(255,255,255,0.12); color: #e8f0f2; box-shadow: none; border: 1px solid rgba(255,255,255,0.25); }
+  .mission-btn.ghost small { color: #9fc3d3; }
+  #title-help, #pause-help { font-size: 12px; color: #9fc3d3; line-height: 1.7; margin-top: 12px; white-space: pre-wrap; }
+  #end-content { font-size: 15px; line-height: 1.6; color: #e8f0f2; margin-bottom: 8px; }
+  #end-content .big-score { font-size: 34px; font-weight: 900; color: #ffd75e; display: block; margin: 8px 0; }
+  #end-content .best { color: #8fb4c4; font-size: 13px; }
+  .overlay-actions { display: flex; gap: 10px; justify-content: center; margin-top: 16px; flex-wrap: wrap; }
+  .overlay-actions .mission-btn { flex: 1 1 180px; }
+</style>
+</head>
+<body>
+<canvas id="game-canvas"></canvas>
+
+<div id="hud-readouts" class="hud-panel">
+  <div class="row"><span class="label">ALT</span><span><span class="value" id="hud-alt">0</span><span class="unit">ft</span></span></div>
+  <div class="row"><span class="label">SPD</span><span><span class="value" id="hud-spd">0</span><span class="unit">kt</span></span></div>
+  <div class="row"><span class="label">HDG</span><span><span class="value" id="hud-hdg">000</span><span class="unit">°</span></span></div>
+  <div class="sub" id="hud-vs">VS +0 ft/min</div>
+  <div class="bar-wrap">
+    <div class="bar-label"><span>THROTTLE</span><span id="throttle-pct">0%</span></div>
+    <div class="bar-track"><div class="bar-fill" id="throttle-fill"></div></div>
+  </div>
+  <div class="bar-wrap">
+    <div class="bar-label"><span>FUEL</span><span id="fuel-pct">100%</span></div>
+    <div class="bar-track"><div class="bar-fill" id="fuel-fill"></div></div>
+  </div>
+</div>
+
+<div id="mission-banner" class="hud-panel">
+  <div id="mission-title">SKYFORGE FLIGHT SCHOOL</div>
+  <div id="mission-status">Pick a mission to begin</div>
+</div>
+
+<div id="hud-topright" class="hud-panel">
+  <div class="label">TIME</div>
+  <div class="value" id="hud-time">0:00.0</div>
+  <div class="sub" id="hud-score">Score 0</div>
+</div>
+
+<div id="message-centre"></div>
+<div id="stall-warning">⚠ STALL</div>
+<div id="help-bar" class="hud-panel">Loading controls…</div>
+
+<div id="title-overlay" class="overlay">
+  <div class="overlay-card">
+    <h1>SKY<span>FORGE</span></h1>
+    <h2>ISLAND FLIGHT SCHOOL</h2>
+    <p>Take off from the island strip, thread the glowing rings, and grease the landing. Pick a lesson to begin.</p>
+    <div class="mission-buttons">
+      <button class="mission-btn" id="btn-rings">🏁 Ring Course<small>Fly through every ring in order — fastest time wins</small></button>
+      <button class="mission-btn secondary" id="btn-landing">🛬 Landing Challenge<small>Take off, climb above 150 m, then land back on the strip</small></button>
+      <button class="mission-btn ghost" id="btn-free">✈ Free Flight<small>No fail state — explore the island and practice landings</small></button>
+    </div>
+    <div id="title-help"></div>
+  </div>
+</div>
+
+<div id="pause-overlay" class="overlay hidden">
+  <div class="overlay-card">
+    <h1>PAUSED</h1>
+    <h2>TAKE A BREATHER, PILOT</h2>
+    <p>Press <strong>P</strong> or tap Resume to keep flying.</p>
+    <div class="overlay-actions">
+      <button class="mission-btn" id="btn-resume">▶ Resume</button>
+      <button class="mission-btn ghost" id="btn-restart-pause">↻ Restart Mission</button>
+    </div>
+    <div id="pause-help"></div>
+  </div>
+</div>
+
+<div id="end-overlay" class="overlay hidden">
+  <div class="overlay-card">
+    <h1 id="end-title">FLIGHT COMPLETE</h1>
+    <h2 id="end-subtitle">DEBRIEF</h2>
+    <div id="end-content"></div>
+    <div class="overlay-actions">
+      <button class="mission-btn" id="btn-fly-again">↻ Fly Again</button>
+      <button class="mission-btn ghost" id="btn-to-title">Mission Select</button>
+    </div>
+  </div>
+</div>
+
+<script src="vendor/three.min.js"></script>
+<script src="js/terrain.js"></script>
+<script src="js/sky.js"></script>
+<script src="js/aircraft.js"></script>
+<script src="js/flight-model.js"></script>
+<script src="js/input.js"></script>
+<script src="js/camera.js"></script>
+<script src="js/audio.js"></script>
+<script src="js/hud.js"></script>
+<script src="js/cockpit.js"></script>
+<script src="js/missions.js"></script>
+<script src="js/shots.js"></script>
+<script src="js/main.js"></script>
+</body>
+</html>
